@@ -1,0 +1,17 @@
+{
+  "name": "ghe-html-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GitHub Enterprise에 올린 HTML 파일을 브라우저에서 바로 렌더링해서 보여주는 사내 서비스",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "demo": "node scripts/demo.js",
+    "test": "node --test test/*.test.js"
+  }
+}

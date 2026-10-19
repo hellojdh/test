@@ -1,0 +1,74 @@
+# 예시 매니페스트. 이미지 주소, 호스트 이름, TLS 시크릿 이름을 회사 환경에 맞게 바꾸세요.
+# 비밀 값은 먼저 만들어 둡니다:
+#   kubectl create secret generic htmlview \
+#     --from-literal=SESSION_SECRET="$(openssl rand -base64 48)" \
+#     --from-literal=OAUTH_CLIENT_ID=... --from-literal=OAUTH_CLIENT_SECRET=...
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: htmlview
+spec:
+  replicas: 2 # 세션은 쿠키에 암호화되어 있어 SESSION_SECRET 만 같으면 여러 대로 띄워도 된다
+  selector:
+    matchLabels: { app: htmlview }
+  template:
+    metadata:
+      labels: { app: htmlview }
+    spec:
+      # 큰 파일 응답이 끝날 때까지 기다릴 시간 (server.js 는 최대 30초 기다림)
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: htmlview
+          image: registry.example.com/tools/ghe-html-viewer:0.1.0
+          ports: [{ containerPort: 8080 }]
+          lifecycle:
+            # 엔드포인트에서 빠지는 동안 들어오는 요청을 받기 위해 잠깐 기다린 뒤 SIGTERM
+            preStop:
+              exec: { command: ["sleep", "5"] }
+          env:
+            - { name: GHE_URL, value: "https://github.example.com" }
+            - { name: PUBLIC_URL, value: "https://htmlview.example.com" }
+            - { name: GO_LINK, value: "go/http" }
+            # 사내 CA 가 필요하면 ConfigMap 으로 마운트하고 경로를 지정
+            # - { name: NODE_EXTRA_CA_CERTS, value: "/etc/company-ca/ca.pem" }
+          envFrom:
+            - secretRef: { name: htmlview }
+          readinessProbe:
+            httpGet: { path: /_/healthz, port: 8080 }
+          livenessProbe:
+            httpGet: { path: /_/healthz, port: 8080 }
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 768Mi } # CACHE_MB(256) + MAX_INFLIGHT_MB(256) + 기본 사용량
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: htmlview
+spec:
+  selector: { app: htmlview }
+  ports: [{ port: 80, targetPort: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: htmlview
+spec:
+  tls:
+    - hosts: [htmlview.example.com]
+      secretName: htmlview-tls
+  rules:
+    - host: htmlview.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: htmlview, port: { number: 80 } }

@@ -1,0 +1,25 @@
+# VM 에 직접 띄울 때 쓰는 systemd 유닛 예시.
+#   sudo cp -r . /opt/htmlview && sudo cp deploy/htmlview.service /etc/systemd/system/
+#   sudo cp .env.example /etc/htmlview.env  # 값 채우기, chmod 600
+#   sudo systemctl enable --now htmlview
+# TLS 는 앞단(nginx, 사내 LB)에서 처리하고 이 서비스는 127.0.0.1:8080 으로 받으면 된다.
+# /usr/bin/node 는 22 이상이어야 한다 (배포판 기본 패키지는 보통 더 오래됨 → nodejs.org / NodeSource).
+# 앞단에서 http → https 리다이렉트와 X-Forwarded-Proto 헤더를 설정할 것.
+[Unit]
+Description=GHE HTML Viewer
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/htmlview.env
+Environment=HOST=127.0.0.1
+ExecStart=/usr/bin/node /opt/htmlview/src/server.js
+WorkingDirectory=/opt/htmlview
+Restart=on-failure
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
